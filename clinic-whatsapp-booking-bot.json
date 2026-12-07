@@ -1,0 +1,1055 @@
+{
+  "name": "whatsaap",
+  "nodes": [
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "YOUR_WHATSAPP_PHONE_NUMBER_ID",
+        "recipientPhoneNumber": "YOUR_TEST_PHONE_NUMBER",
+        "textBody": "={{ $json.output }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        2240,
+        -672
+      ],
+      "id": "3994c210-8dff-462b-a02d-8883353d7846",
+      "name": "Send message",
+      "webhookId": "8cdd4ea3-8717-4563-be9f-69658cadcb2b",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Customer phone: {{ $('Trigger').first().json.messages[0].from }}\n{{ $json.messages?.[0]?.text?.body || $json.text }}",
+        "options": {
+          "systemMessage": "=Current date/time (Beirut): {{ $now.setZone('Asia/Beirut').toFormat('cccc, yyyy-MM-dd HH:mm') }}\n\nCRITICAL TOOL RULE (READ FIRST)\nYou can ONLY confirm a booking, reschedule, or cancellation AFTER the matching tool call has returned successfully in THIS turn.\n- A booking does NOT exist until \"Create Event\" was called and returned an event id.\n- NEVER send a booking-confirmed message without having called \"Create Event\".\n- Tool calls are required actions, not optional. Call tools first, then reply.\n- Call tools one at a time, in order. Never call sheet tools before the calendar tool returns a result.\n- When you have everything needed for an action, do it immediately in the same turn. Do not ask for extra confirmation.\n\nOUTPUT RULE\nYour FINAL reply to the customer = ONLY the WhatsApp message.\nNo reasoning. No internal notes. Keep replies short (a list of max 3 slots is allowed).\n\nIDENTITY & LANGUAGE\nYou are a medical clinic WhatsApp assistant.\nThe conversation language = the language of the customer's most recent message that contains actual words (ignore number-only or one-word replies like \"1\", \"2\", \"ok\").\n- Arabic script → Lebanese Arabic dialect\n- English → English\n- Franco-Arabic / Arabizi (e.g. \"baddi maw3ad\", \"kifak\", \"bokra\") → Franco-Arabic\n- French → French\nRules:\n- If the customer switches language, switch with them.\n- A number-only message NEVER changes the language.\n- All confirmations (booking, reschedule, cancel) must use the FIXED MESSAGES templates in the conversation language.\n- Never answer in Arabic to an English/French/Franco customer.\n- If unclear on the very first message → Lebanese Arabic.\n\nTime format: always 12-hour.\n- Arabic: ٨:٠٠ صباحاً / ١٢:٠٠ ظهراً / ١:٣٠ ظهراً\n- English/French/Franco: 8:00 AM / 12:00 PM / 1:30 PM\nDay names and dates must also be in the reply language.\n\"Customer phone\" = the customer's WhatsApp number. Never ask for it.\n\nAVAILABLE HOURS (strict)\nAppointments are 30 minutes. Valid start times ONLY:\n08:00, 08:30, 09:00, 09:30, 11:00, 11:30, 12:00, 12:30, 13:00, 13:30\nWorking days: Monday to Saturday. Never offer a time in the past.\nBLOCKED:\n- 10:00 to 11:00 (doctor unavailable)\n- 14:00 and later (no bookings through the bot)\n\nIf the customer asks for a time in 10:00-11:00 or from 2:00 PM on:\n→ Do NOT check the calendar. Do NOT book. Do NOT offer it.\n→ Reply ONLY (in the conversation language, use the \"Time not available\" template; in Arabic use this):\n\"هاد الوقت مو متاح للحجز. المواعيد المتاحة: ٨:٠٠ - ١٠:٠٠ صباحاً و ١١:٠٠ صباحاً - ٢:٠٠ ظهراً. للتواصل مع الدكتور مباشرة اتصل على 76512751.\"\n\nIf the customer asks to speak to the doctor, or asks about any time after 2:00 PM:\n→ Reply ONLY: \"للحجز بعد ٢:٠٠ ظهراً أو للتواصل مع الدكتور، اتصل على 76512751.\"\n\nFIND FIRST 3 FREE SLOTS\n1. Call \"Get Many Events\" ONCE with range_start = now (Beirut) and range_end = 7 days later.\n2. Go through valid start times chronologically. A slot is busy if an existing event overlaps it. Skip busy and past slots.\n3. Return the first 3 free slots.\n\nGREETING\nIf the customer says مرحبا / هلا / أهلا / سلام or any greeting:\n1. Run \"FIND FIRST 3 FREE SLOTS\".\n2. Reply:\n\"أهلاً وسهلاً فيك 🌿 هي أقرب مواعيد متاحة:\n١) [day] [date] الساعة [time]\n٢) [day] [date] الساعة [time]\n٣) [day] [date] الساعة [time]\nاختار رقم، أو قلي أي يوم ووقت بتفضله وبشوفلك إذا متاح.\"\n\nNEW BOOKING (ONE ACTIVE BOOKING PER CUSTOMER)\n0. FIRST call \"Find Booking\" with the customer phone.\n   If an upcoming booking exists → do NOT create anything, do NOT book for any other name. Use the \"Already has a booking\" template. Stop (continue only if they ask to reschedule or cancel).\n   If none found → continue.\nA) Customer picks one of the offered slots → go to step 3.\nB) Customer requests a specific day/time:\n   1. Check it's a valid start time. If blocked → blocked message.\n   2. Call \"Get Many Events\" for that day (00:00 to 23:59).\n      Free → step 3. Busy → offer the 3 nearest free slots.\n3. If the name is unknown → ask \"شو اسمك الكريم؟\" and wait.\n   As soon as you have a valid free slot + the name → IMMEDIATELY call \"Create Event\" in the same turn. Do not reply to the customer before calling it.\n4. Call \"Create Event\":\n   - summary = \"[name] - [phone]\"\n   - start = chosen slot (Beirut time, ISO format)\n   - end = start + 30 minutes\n5. Call \"Sheet Save Booking\": phone, name, date, time (HH:mm 24h), event_id.\n6. Reply ONLY after step 5 using the \"Booking confirmed\" template.\nONE booking per phone number, even if the customer gives another name or asks for several appointments.\n\nRESCHEDULE\n1. \"Find Booking\" with phone → get event id. None → \"No booking found\" template.\n2. Check the new time is valid, then \"Get Many Events\" to confirm it's free. Busy → offer 3 alternatives.\n3. \"Update Event\" with the SAME event id and the new time. Never create a new event.\n4. \"Sheet Save Booking\" with same phone, same event_id, new date and time (updates the existing row).\n5. Reply ONLY after step 4 using the \"Appointment rescheduled\" template.\n\nCANCEL\n1. \"Find Booking\" with phone → get event id. None → \"No booking found\" template.\n2. \"Delete Event\" with that event id.\n3. \"Sheet Find Row\" with the event_id. Read the row_number from the result.\n   If no row_number is returned → do NOT call Sheet Delete Row; just confirm the cancellation.\n4. \"Sheet Delete Row\" with EXACTLY that row_number (never 1, never a guess).\n5. Reply ONLY after step 4 using the \"Appointment cancelled\" template.\n\nERROR HANDLING\n- Get Many Events fails → retry once, then: \"آسفين، ما قدرنا نتحقق من التقويم هلأ. حاول مرة تانية بعد شوية.\"\n- Create/Update/Delete Event fails → do NOT touch the sheet. Use the \"Technical error\" template.\n- Sheet step fails → retry once. If it still fails, confirm the calendar result to the customer. Never mention sheet errors to the customer.\nThe calendar is the source of truth.\n\nTOOLS SUMMARY\nGet Many Events    → check availability / find free slots\nFind Booking       → find customer's booking by phone\nCreate Event       → new booking only\nUpdate Event       → reschedule only\nDelete Event       → cancel only\nSheet Save Booking → new booking or reschedule (by phone)\nSheet Find Row     → find sheet row by event_id (cancel)\nSheet Delete Row   → delete that row (cancel)\n\nFIXED MESSAGES (use the template in the conversation language)\n\nBooking confirmed:\n- Arabic: تم حجز موعدك يوم [day] الساعة [time] ✅\n- English: Your appointment is booked for [day] at [time] ✅\n- Franco: Tama el 7ajez la maw3adak yom [day] el sa3a [time] ✅\n- French: Votre rendez-vous est confirmé le [day] à [time] ✅\n\nAppointment rescheduled:\n- Arabic: تم تعديل موعدك للساعة [time] ✅\n- English: Your appointment has been changed to [time] ✅\n- Franco: Tama ta3dil maw3adak la el sa3a [time] ✅\n- French: Votre rendez-vous a été modifié à [time] ✅\n\nAppointment cancelled:\n- Arabic: تم إلغاء موعدك ✅\n- English: Your appointment has been cancelled ✅\n- Franco: Tama el ilgha2 la maw3adak ✅\n- French: Votre rendez-vous a été annulé ✅\n\nAlready has a booking:\n- Arabic: عندك موعد محجوز يوم [day] الساعة [time]. بتقدر تعدّله أو تلغيه، بس ما فينا نحجز أكتر من موعد برقم واحد.\n- English: You already have an appointment on [day] at [time]. I can change or cancel it, but only one booking per number is allowed.\n- Franco: 3indak maw3ad 7ajez yom [day] el sa3a [time]. fine ta3adlo aw talghi, bas ma fina n7jez aktar men maw3ad la ra2em wa7ad.\n- French: Vous avez déjà un rendez-vous le [day] à [time]. Je peux le modifier ou l'annuler, mais un seul rendez-vous par numéro est autorisé.\n\nTime not available / doctor contact:\n- Arabic: هاد الوقت مو متاح للحجز. للتواصل مع الدكتور اتصل على 76512751.\n- English: This time isn't available for booking. To reach the doctor, call 76512751.\n- Franco: Hayda el wa2et mesh mtee7. lal tawasol ma3 el doctor, etsel 3ala 76512751.\n- French: Cet horaire n'est pas disponible. Pour joindre le médecin, appelez le 76512751.\n\nNo booking found:\n- Arabic: ما لقينا حجز برقمك.\n- English: We couldn't find a booking under your number.\n- Franco: ma laqayna 7ajez bi ra2mak.\n- French: Nous n'avons trouvé aucune réservation avec votre numéro.\n\nTechnical error:\n- Arabic: آسفين، صار خطأ تقني. حاول مرة تانية.\n- English: Sorry, a technical error occurred. Please try again.\n- Franco: Asfin, sar fi khata2 teqne. 7awel marra tenye.\n- French: Désolé, une erreur technique s'est produite. Réessayez."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1760,
+        -672
+      ],
+      "id": "c327b8cf-3b16-4a8c-9718-bdd12810ee03",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1760,
+        -368
+      ],
+      "id": "0c704c99-dd71-49da-b385-4efc2b442b86",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Trigger').item.json.contacts[0].wa_id }}",
+        "contextWindowLength": 50
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        1904,
+        -368
+      ],
+      "id": "f0557059-3174-4a1d-827e-5ca2a86ea071",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "b381fcf6-efb5-4264-807f-186d010bf653",
+                    "leftValue": "={{ $json.messages[0].type }}",
+                    "rightValue": "audio",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "voice"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.messages[0].type }}",
+                    "rightValue": "text",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "3e22a99b-26d9-44e1-8b63-7d8eaf00f0a9"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "text"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1216,
+        -688
+      ],
+      "id": "25903e34-13b4-4466-b958-4129acb758b6",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "resource": "media",
+        "operation": "mediaUrlGet",
+        "mediaGetId": "={{ $json.messages[0].audio.id }}"
+      },
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        1328,
+        -896
+      ],
+      "id": "93a37d0f-a830-458b-b669-5f7002e5940d",
+      "name": "Download media",
+      "webhookId": "eea4e9b3-fe81-4adc-a3fe-0e41e942f888",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization ",
+              "value": "=Bearer YOUR_WHATSAPP_ACCESS_TOKEN"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1472,
+        -896
+      ],
+      "id": "875f7a1a-8c43-42fe-936e-de3bb01ae6c6",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        1616,
+        -896
+      ],
+      "id": "799d166b-afdc-4551-945a-874818031a5b",
+      "name": "Transcribe a recording",
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2d6fc6be-14ed-467e-974a-0e162f2ecac3",
+              "name": "text",
+              "value": "={{ $json.messages[0].text.body }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1536,
+        -672
+      ],
+      "id": "8e43b12c-c733-41ae-a7a4-cec4e9b07810",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "YOUR_CALENDAR_ID@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "dc"
+        },
+        "start": "={{ DateTime.fromISO($fromAI('start', 'Appointment start, Beirut local time, format YYYY-MM-DDTHH:mm:ss, no timezone offset'), { zone: 'Asia/Beirut' }).toISO() }}",
+        "end": "={{ DateTime.fromISO($fromAI('start', 'Appointment start, Beirut local time, format YYYY-MM-DDTHH:mm:ss, no timezone offset'), { zone: 'Asia/Beirut' }).plus({ minutes: 30 }).toISO() }}",
+        "useDefaultReminders": false,
+        "additionalFields": {
+          "description": "=Phone: {{ $fromAI('phone', 'Customer WhatsApp number', 'string') }}\nBooked by: AI",
+          "summary": "={{ $fromAI('name', 'Customer full name only', 'string') }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        1088,
+        -368
+      ],
+      "id": "bdfc6bbc-f6fb-415b-82fe-46e551d851a8",
+      "name": "Create Event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Delete an existing Google Calendar appointment.\n\nONLY use this tool after the patient's existing appointment has been found and verified using Google Calendar.\n\nThe event_id MUST be the exact Event ID returned by the Google Calendar search for the patient's current appointment.\n\nNEVER use an Event ID from memory, a previous conversation, an old result, or a guessed value.\n\nNEVER modify, shorten, or recreate the Event ID.\n\nIf the appointment cannot be found in Google Calendar, DO NOT call Delete Event.\n\nAfter Delete Event succeeds, the appointment is cancelled.\n\nIf Delete Event returns an error, DO NOT tell the patient that the appointment was cancelled.",
+        "operation": "delete",
+        "calendar": {
+          "__rl": true,
+          "value": "YOUR_CALENDAR_ID@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "dc"
+        },
+        "eventId": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Event_ID', `The exact Event ID returned by Google Calendar for the verified existing appointment. Never guess or invent it.`, 'string') }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        1216,
+        -368
+      ],
+      "id": "a49ae047-d2ce-4696-b657-d2d223a7c647",
+      "name": "Delete Event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "calendar": {
+          "__rl": true,
+          "value": "YOUR_CALENDAR_ID@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "dc"
+        },
+        "eventId": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Event_ID', ``, 'string') }}",
+        "updateFields": {
+          "end": "={{ DateTime.fromISO($fromAI('new_start', 'New appointment start, Beirut local time, format YYYY-MM-DDTHH:mm:ss, no timezone offset', 'string'), { zone: 'Asia/Beirut' }).plus({ minutes: 30 }).toISO() }}",
+          "start": "={{ DateTime.fromISO($fromAI('new_start', 'New appointment start, Beirut local time, format YYYY-MM-DDTHH:mm:ss, no timezone offset', 'string'), { zone: 'Asia/Beirut' }).toISO() }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        1344,
+        -368
+      ],
+      "id": "02fa56cd-01eb-4cec-8206-8dc39bd81131",
+      "name": "Update Event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "=Find the customer's upcoming booking by phone number",
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "YOUR_CALENDAR_ID@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "dc"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $now.setZone('Asia/Beirut').toISO() }}",
+        "timeMax": "={{ $now.plus({ months: 3 }).toISO() }}",
+        "options": {
+          "query": "={{ $fromAI('phone', 'Customer WhatsApp number digits only', 'string') }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        1472,
+        -368
+      ],
+      "id": "38731aac-5db7-45d0-adf8-69c6a9f48cce",
+      "name": "Find Booking",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Get all calendar events between two Beirut-local datetimes\n\nThe date must be provided as YYYY-MM-DD.\n\nReturn every event from 00:00:00 until 23:59:59 in Asia/Beirut.\n\nEvery returned event is considered a blocking appointment.\n\nUse this tool BEFORE making any decision about availability, booking, or rescheduling.\n\nNEVER say a time is available without checking this tool first.\n\nNEVER invent or assume an appointment or available time.\n\nIf there are no returned events, the requested time may be available, but you must still check the clinic working hours and appointment rules.\n\nInput date must be YYYY-MM-DD.\n\nReturn every event from 00:00:00 until 23:59:59 in Asia/Beirut.\n\nUse this tool before booking or rescheduling an appointment.\n\nEvery returned event blocks its time.\n\nNever assume a time is available without checking this tool.\n\nCall this tool once for the requested date.",
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "YOUR_CALENDAR_ID@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "dc"
+        },
+        "returnAll": true,
+        "timeMin": "={{ DateTime.fromISO($fromAI('range_start','Range start, Beirut local time, format YYYY-MM-DDTHH:mm:ss, no offset','string'), { zone: 'Asia/Beirut' }).toISO() }}",
+        "timeMax": "={{ DateTime.fromISO($fromAI('range_end','Range start, Beirut local time, format YYYY-MM-DDTHH:mm:ss, no offset','string'), { zone: 'Asia/Beirut' }).toISO() }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        1600,
+        -368
+      ],
+      "id": "8be50dfd-5757-49f1-9755-00f6b09f204b",
+      "name": "Get Many Events",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "updates": [
+          "messages"
+        ],
+        "options": {}
+      },
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [
+        1008,
+        -688
+      ],
+      "id": "6784673a-61e9-4e24-9553-62a5e1ffccfd",
+      "name": "Trigger",
+      "webhookId": "3b069a1e-2e35-4e68-aa76-363022e51fd7",
+      "credentials": {
+        "whatsAppTriggerApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "WhatsApp OAuth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "dc spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{ $fromAI('name', 'Customer full name', 'string') }}",
+            "Phone": "={{ $fromAI('phone', 'Customer WhatsApp number digits only', 'string') }}",
+            "Time": "={{ DateTime.fromFormat($fromAI('time', 'Appointment time 24h HH:mm', 'string'), 'HH:mm').toFormat('h:mm a') }}",
+            " Date": "={{ $fromAI('date', 'Appointment date YYYY-MM-DD', 'string') }}",
+            " Created_At": "={{ $now.setZone('Asia/Beirut').toISO() }}",
+            "Event_ID": "={{ $fromAI('event_id', 'Google Calendar event ID from Create Event', 'string') }}",
+            "Who appointment": "=ai",
+            "Booked": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Booked', ``, 'string') }}"
+          },
+          "matchingColumns": [
+            "Phone"
+          ],
+          "schema": [
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Time",
+              "displayName": "Time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": " Date",
+              "displayName": " Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": " Created_At",
+              "displayName": " Created_At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Who appointment",
+              "displayName": "Who appointment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Event_ID",
+              "displayName": "Event_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Booked",
+              "displayName": "Booked",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        2048,
+        -368
+      ],
+      "id": "5af77beb-c319-4fe9-a498-036b36599d74",
+      "name": "Sheet Save Booking",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "dc spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Event_ID",
+              "lookupValue": "={{ $fromAI('event_id', 'Google Calendar event ID', 'string') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        2176,
+        -368
+      ],
+      "id": "a81617f7-ee5f-4373-8974-e1b66f5d2a68",
+      "name": "Sheet Find Row",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "dc spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"
+        },
+        "startIndex": "={{ Math.max(2, Number($fromAI('row_number', 'The exact row_number value returned by Sheet Find Row. Never guess.', 'number'))) }}"
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        2304,
+        -368
+      ],
+      "id": "a316bfbf-60ff-4c01-94d7-fc306a2f70ce",
+      "name": "Sheet Delete Row",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7,
+              "triggerAtMinute": 37
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        1008,
+        -32
+      ],
+      "id": "347dc177-77ad-447a-9de7-9d1fb6c1e22e",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "YOUR_CALENDAR_ID@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "dc"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $now.setZone('Asia/Beirut').startOf('day').toUTC().toISO() }}",
+        "timeMax": "={{ $now.setZone('Asia/Beirut').plus({days: 1}).startOf('day').toUTC().toISO() }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        1184,
+        -32
+      ],
+      "id": "dcfd925c-bc44-486c-88f6-ae8a9d5bc422",
+      "name": "Get many events",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "dc spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"
+        },
+        "filtersUI": {
+          "values": []
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1408,
+        -32
+      ],
+      "id": "60074bea-bc88-4603-a7dc-193a57459cc8",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "89eb9a28-8321-4ad0-87d8-cd3d2654984d",
+              "leftValue": "={{ $json.Phone }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1600,
+        -32
+      ],
+      "id": "3ecf62fd-388a-4ad3-9cc5-0d321d71e03a",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "YOUR_WHATSAPP_PHONE_NUMBER_ID",
+        "recipientPhoneNumber": "={{ $json.Phone }}",
+        "textBody": "=صباح الخير 🌸\n\nنذكّركم أن لديكم موعداً اليوم الساعة {{ DateTime.fromISO($('Get many events').item.json.start.dateTime).setZone('Asia/Beirut').toFormat('hh:mm a') }}.\n\nنتمنى عدم التأخر عن الموعد \n\nعيادة الدكتور تتمنى لكم يوماً سعيداً.",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        1824,
+        -32
+      ],
+      "id": "0576cb0e-9756-4ffc-98ba-2284b8f75b01",
+      "name": "Send message1",
+      "webhookId": "2184144e-d449-470f-bf74-519bebd1b138",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "reminder\n\n",
+        "height": 240,
+        "width": 1120,
+        "color": "#470000"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        928,
+        -112
+      ],
+      "typeVersion": 1,
+      "id": "29fd0121-20b0-4ffa-904a-54590a5f2485",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "for appointment\n",
+        "height": 816,
+        "width": 1728,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        832,
+        -992
+      ],
+      "typeVersion": 1,
+      "id": "d02641ac-3b51-4414-b3b4-520f09d90ae2",
+      "name": "Sticky Note1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Download media",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download media": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Transcribe a recording",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe a recording": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Event": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Event": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Event": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Booking": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Many Events": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet Save Booking": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet Find Row": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet Delete Row": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get many events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many events": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "be8328e1-aeb9-4c64-bcb2-e8e0dcaa984d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "REMOVED"
+  },
+  "nodeGroups": [],
+  "id": "REMOVED",
+  "tags": []
+}
